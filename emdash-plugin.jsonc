@@ -1,0 +1,106 @@
+{
+  "slug": "anchorgenius-bridge",
+  "license": "MIT",
+  "author": { "name": "AnchorGenius / SPRQVNTRS" },
+  "description": "Inspect published EmDash content, queue fail-closed internal link and SEO proposals, apply approved body edits in admin, and notify AnchorGenius on publish.",
+
+  // Minimal pinned capabilities: content/revisions/schema read+write and outbound webhook ONLY to anchorgenius.com.
+  "capabilities": [
+    "content:read",
+    "content:revisions:read",
+    "content:write",
+    "schema:read",
+    "network:request"
+  ],
+  "allowedHosts": ["anchorgenius.com"],
+
+  "storage": {
+    "proposals": { "indexes": ["patchId", "status", "contentKey"] },
+    "url_index": { "indexes": ["urlPath", "contentKey", "collection"] }
+  },
+
+  "hooks": [
+    "content:afterPublish",
+    "content:afterUnpublish",
+    "content:afterDelete",
+    "cron"
+  ],
+
+  // Public bridge routes use X-Bridge-Token (Authorization/Cookie are blocked by EmDash FORBIDDEN_REQUEST_HEADERS).
+  // Public routes NEVER mutate live content or editor drafts; they only read published entries and queue proposals.
+  "routes": [
+    {
+      "name": "health",
+      "methods": ["GET"],
+      "public": true,
+      "response": "raw",
+      "request": { "body": "none", "headers": ["x-bridge-token"] }
+    },
+    {
+      "name": "resolve",
+      "methods": ["GET"],
+      "public": true,
+      "response": "raw",
+      "request": { "body": "none", "headers": ["x-bridge-token"] }
+    },
+    {
+      "name": "document",
+      "methods": ["GET"],
+      "public": true,
+      "response": "raw",
+      "request": { "body": "none", "headers": ["x-bridge-token"] }
+    },
+    {
+      "name": "drafts/link",
+      "methods": ["POST"],
+      "public": true,
+      "response": "raw",
+      "request": { "body": "json", "maxBytes": 262144, "headers": ["x-bridge-token"] }
+    },
+    {
+      "name": "drafts/meta",
+      "methods": ["POST"],
+      "public": true,
+      "response": "raw",
+      "request": { "body": "json", "maxBytes": 65536, "headers": ["x-bridge-token"] }
+    },
+    {
+      "name": "proposals/apply",
+      "methods": ["POST"],
+      "public": false,
+      "permission": "content:edit_any",
+      "request": { "body": "json", "maxBytes": 16384 }
+    },
+    {
+      "name": "proposals/dismiss",
+      "methods": ["POST"],
+      "public": false,
+      "permission": "content:edit_any",
+      "request": { "body": "json", "maxBytes": 16384 }
+    },
+    {
+      "name": "settings/save",
+      "methods": ["POST"],
+      "public": false,
+      "permission": "content:edit_any",
+      "request": { "body": "json", "maxBytes": 32768 }
+    },
+    {
+      "name": "settings/rotate-token",
+      "methods": ["POST"],
+      "public": false,
+      "permission": "content:edit_any",
+      "request": { "body": "none" }
+    }
+  ],
+
+  "admin": {
+    "pages": [
+      { "path": "/proposals", "label": "SEO Proposals", "icon": "link" },
+      { "path": "/settings", "label": "AnchorGenius Bridge", "icon": "settings" }
+    ],
+    "widgets": [
+      { "id": "status", "title": "SEO Proposals", "size": "third" }
+    ]
+  }
+}

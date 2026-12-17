@@ -1,0 +1,23 @@
+---
+import { getEntry } from 'emdash';
+
+const { slug } = Astro.params;
+const post = slug ? await getEntry('posts', slug) : null;
+
+if (!post) {
+  return Astro.redirect('/404');
+}
+---
+
+<html lang="en">
+  <head>
+    <title>{post.seo?.title ?? post.data.title}</title>
+    {post.seo?.description && <meta name="description" content={post.seo.description} />}
+  </head>
+  <body>
+    <article>
+      <h1>{post.data.title}</h1>
+      <div set:html={post.renderedBody} />
+    </article>
+  </body>
+</html>
