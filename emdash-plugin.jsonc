@@ -1,8 +1,19 @@
 {
   "slug": "anchorgenius-bridge",
+  "name": "AnchorGenius Bridge",
+  // Before publishing to the EmDash plugin registry (`emdash-plugin publish`),
+  // pin "publisher" to your Atmosphere account DID (e.g. "did:plc:...").
   "license": "MIT",
-  "author": { "name": "AnchorGenius / SPRQVNTRS" },
-  "description": "Inspect published EmDash content, queue fail-closed internal link and SEO proposals, apply approved body edits in admin, and notify AnchorGenius on publish.",
+  "author": {
+    "name": "AnchorGenius / SPRQVNTRS",
+    "url": "https://anchorgenius.com"
+  },
+  "security": {
+    "url": "https://github.com/AnchorGenius/emdash-bridge/security/advisories"
+  },
+  "description": "Inspect EmDash content, stage internal link and SEO proposals, apply approved edits in admin, and send signed webhooks to AnchorGenius.",
+  "keywords": ["seo", "internal-links", "portable-text", "webhooks", "anchorgenius"],
+  "repo": "https://github.com/AnchorGenius/emdash-bridge",
 
   // Minimal pinned capabilities: content/revisions/schema read+write and outbound webhook ONLY to anchorgenius.com.
   "capabilities": [

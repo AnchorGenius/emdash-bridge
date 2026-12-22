@@ -14,9 +14,32 @@ Sandboxed Cloudflare EmDash plugin implementing AnchorGenius Bridge Protocol v2.
 
 See [`example/README.md`](./example/README.md) for a complete Cloudflare Workers + D1 + R2 + Astro + EmDash setup and runnable verification script.
 
-## Running Tests
+## Install
+
+```bash
+npm install @anchorgenius/emdash-bridge
+```
+
+For sandboxed registry installs, EmDash publishes plugins to [plugins.emdashcms.com](https://plugins.emdashcms.com) via `@emdash-cms/plugin-cli`.
+
+## Permissions Rationale
+
+`emdash-plugin.jsonc` requests only the minimum capabilities needed for fail-closed proposal staging and editor-controlled apply:
+
+| Capability / Host | Why it is needed |
+| --- | --- |
+| `content:read` | Inspect published Portable Text or Markdown entries by URL and verify applied edits before sending publish webhooks. |
+| `content:revisions:read` | Check `draftRevisionId` and content versions before applying an editor-approved proposal so human drafts are never overwritten. |
+| `content:write` | Apply an approved link proposal back to the content entry when an authenticated editor with `content:edit_any` clicks Apply in EmDash Admin. Public routes never call `ctx.content.update()`. |
+| `schema:read` | List collections and verify `supports: ["revisions"]` before accepting link proposals. |
+| `network:request` (`allowedHosts: ["anchorgenius.com"]`) | Deliver signed v2 HMAC-SHA256 publish webhooks exclusively to `https://anchorgenius.com/api/v1/webhooks/emdash/{integration_id}` after an admin configures the Integration ID and secret. |
+
+## Build and Tests
+
+Consuming the compiled package requires Node 20 or newer. Running the TypeScript test suite directly from source requires Node 22.18 or newer:
 
 ```bash
 npm test
 npm run verify:example
+npm run build
 ```

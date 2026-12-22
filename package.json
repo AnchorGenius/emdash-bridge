@@ -3,27 +3,57 @@
   "version": "1.0.0",
   "description": "Sandboxed Cloudflare EmDash plugin implementing AnchorGenius Bridge Protocol v2.0 with Portable Text and Markdown matching, O(1) URL indexing, proposal-only public routes, editor-applied admin workflow, and signed v2 publish webhooks.",
   "license": "MIT",
+  "author": "SPARQ VENTURES UG (haftungsbeschränkt) (AnchorGenius)",
+  "homepage": "https://anchorgenius.com/docs/integrations",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnchorGenius/emdash-bridge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AnchorGenius/emdash-bridge/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
+  "main": "./dist/plugin.js",
+  "types": "./dist/plugin.d.ts",
   "exports": {
     ".": {
-      "types": "./src/plugin.ts",
-      "default": "./src/plugin.ts"
+      "types": "./dist/plugin.d.ts",
+      "import": "./dist/plugin.js",
+      "default": "./dist/plugin.js"
     },
     "./portable-text": {
-      "types": "./src/portable-text.ts",
-      "default": "./src/portable-text.ts"
+      "types": "./dist/portable-text.d.ts",
+      "import": "./dist/portable-text.js",
+      "default": "./dist/portable-text.js"
     },
     "./markdown": {
-      "types": "./src/markdown-patcher.ts",
-      "default": "./src/markdown-patcher.ts"
+      "types": "./dist/markdown-patcher.d.ts",
+      "import": "./dist/markdown-patcher.js",
+      "default": "./dist/markdown-patcher.js"
     }
   },
+  "files": [
+    "dist",
+    "emdash-plugin.jsonc",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
+    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test tests/*.test.ts",
     "verify:example": "node example/verify-emdash.ts"
   },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  },
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=20.0.0"
   },
   "keywords": [
     "emdash",
