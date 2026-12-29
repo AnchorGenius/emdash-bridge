@@ -4,40 +4,32 @@ import { createEmDashBridgePlugin } from '../src/plugin.ts';
 import type {
   EmDashContentItem,
   PluginContext,
-  PluginRawResponse,
+  PluginResponse,
   PluginStorageCollection,
   PortableTextBlock,
-  StorageRecord,
+  StorageData,
 } from '../src/types.ts';
 
 class LocalMemoryStorage implements PluginStorageCollection {
-  private rows = new Map<string, StorageRecord>();
-  private seq = 1;
+  private rows = new Map<string, StorageData>();
   async get(id: string) {
     return this.rows.has(id) ? structuredClone(this.rows.get(id)!) : null;
   }
-  async find(query?: { where?: Record<string, unknown>; limit?: number }) {
-    const out: StorageRecord[] = [];
-    for (const r of this.rows.values()) {
-      if (Object.entries(query?.where ?? {}).every(([k, v]) => r[k] === v)) {
-        out.push(structuredClone(r));
-      }
-    }
-    return query?.limit !== undefined ? out.slice(0, query.limit) : out;
-  }
-  async insert(data: Record<string, unknown>) {
-    const id = `prop_${this.seq++}`;
-    const row = { ...structuredClone(data), id };
-    this.rows.set(id, row);
-    return structuredClone(row);
-  }
-  async update(id: string, data: Record<string, unknown>) {
-    const next = { ...this.rows.get(id)!, ...structuredClone(data), id };
-    this.rows.set(id, next);
-    return structuredClone(next);
+  async put(id: string, data: StorageData) {
+    this.rows.set(id, structuredClone(data));
   }
   async delete(id: string) {
-    this.rows.delete(id);
+    return this.rows.delete(id);
+  }
+  async query(options?: { where?: Record<string, unknown>; limit?: number }) {
+    const out: Array<{ id: string; data: StorageData }> = [];
+    for (const [id, data] of this.rows.entries()) {
+      if (Object.entries(options?.where ?? {}).every(([k, v]) => data[k] === v)) {
+        out.push({ id, data: structuredClone(data) });
+      }
+    }
+    const items = options?.limit !== undefined ? out.slice(0, options.limit) : out;
+    return { items, hasMore: items.length < out.length };
   }
 }
 
@@ -60,7 +52,7 @@ const items = new Map<string, EmDashContentItem>([
     'posts:101',
     {
       id: '101',
-      collection: 'posts',
+      type: 'posts',
       slug: 'pour-over-basics',
       status: 'published',
       version: 1,
@@ -72,11 +64,12 @@ const items = new Map<string, EmDashContentItem>([
 ]);
 
 const kv = new Map<string, unknown>();
+const settings = new Map<string, unknown>();
 const webhooks: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
 
 const ctx: PluginContext = {
-  pluginSlug: 'anchorgenius-bridge',
-  siteUrl: 'https://brew.example',
+  plugin: { id: 'anchorgenius-bridge', version: '1.1.1' },
+  site: { name: 'Brew Blog', url: 'https://brew.example', locale: 'en' },
   kv: {
     async get<T>(k: string) {
       return (kv.has(k) ? structuredClone(kv.get(k)) : null) as T | null;
@@ -85,7 +78,18 @@ const ctx: PluginContext = {
       kv.set(k, structuredClone(v));
     },
     async delete(k: string) {
-      kv.delete(k);
+      return kv.delete(k);
+    },
+  },
+  settings: {
+    async get<T>(k: string) {
+      return (settings.has(k) ? structuredClone(settings.get(k)) : null) as T | null;
+    },
+    async set(k: string, v: unknown) {
+      settings.set(k, structuredClone(v));
+    },
+    async delete(k: string) {
+      return settings.delete(k);
     },
   },
   storage: { proposals: new LocalMemoryStorage(), url_index: new LocalMemoryStorage() },
@@ -95,8 +99,8 @@ const ctx: PluginContext = {
       return found ? structuredClone(found) : null;
     },
     async list(c) {
-      const list = [...items.values()].filter((x) => x.collection === c);
-      return { items: structuredClone(list), total: list.length };
+      const list = [...items.values()].filter((x) => x.type === c);
+      return { items: structuredClone(list), hasMore: false };
     },
     async update(c, id, data) {
       const prev = items.get(`${c}:${id}`)!;
@@ -107,10 +111,10 @@ const ctx: PluginContext = {
   },
   schema: {
     async listCollections() {
-      return [{ slug: 'posts', supports: ['revisions'], fields: [{ name: 'body', type: 'portableText' }] }];
+      return [{ slug: 'posts', supports: ['revisions'], fields: [{ slug: 'body', type: 'portableText' }] }];
     },
     async getCollection(slug) {
-      return slug === 'posts' ? { slug: 'posts', supports: ['revisions'], fields: [{ name: 'body', type: 'portableText' }] } : null;
+      return slug === 'posts' ? { slug: 'posts', supports: ['revisions'], fields: [{ slug: 'body', type: 'portableText' }] } : null;
     },
   },
   http: {
@@ -126,56 +130,77 @@ const plugin = createEmDashBridgePlugin({ webhookRetryDelayMs: 0 });
 const { token } = await rotateBridgeToken(ctx);
 const secret = 'emdash-example-webhook-secret-9999';
 
-await plugin.routes['settings/save']!(ctx, {
-  method: 'POST',
-  url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/settings/save',
-  headers: {},
-  query: {},
-  body: { integration_id: '15', webhook_secret: secret },
-  user: { id: 'admin', permissions: ['content:edit_any'] },
-});
-
-await plugin.hooks['content:afterPublish']!(ctx, { collection: 'posts', id: '101' });
-
-const docRes = (await plugin.routes.document!(ctx, {
-  method: 'GET',
-  url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/document',
-  headers: { 'x-bridge-token': token },
-  query: { url: 'https://brew.example/posts/pour-over-basics' },
-})) as PluginRawResponse;
-assert.equal(docRes.status, 200);
-const doc = JSON.parse(docRes.body) as { revision: string; links: Array<{ link_id: string }> };
-
-const stageRes = (await plugin.routes['drafts/link']!(ctx, {
-  method: 'POST',
-  url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/drafts/link',
-  headers: { 'x-bridge-token': token },
-  query: {},
-  body: {
-    url: 'https://brew.example/posts/pour-over-basics',
-    operation: 'update',
-    expected_revision: doc.revision,
-    before_excerpt: 'Also see our paper filters guide for rinse tips.',
-    link_id: doc.links[0]!.link_id,
-    target_url: '/buy/paper-filters',
-    new_anchor_text: 'bleached paper filters',
-    patch_id: '888',
+await plugin.routes['settings/save']!.handler(
+  {
+    input: { integration_id: '15', webhook_secret: secret },
+    request: {
+      method: 'POST',
+      url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/settings/save',
+      headers: {},
+    },
+    user: { id: 'admin', role: 50 },
   },
-})) as PluginRawResponse;
-assert.equal(stageRes.status, 201);
-const staged = JSON.parse(stageRes.body) as { proposal_id: string };
+  ctx,
+);
 
-const applied = (await plugin.routes['proposals/apply']!(ctx, {
-  method: 'POST',
-  url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/proposals/apply',
-  headers: {},
-  query: {},
-  body: { proposal_id: staged.proposal_id },
-  user: { id: 'editor', permissions: ['content:edit_any'] },
-})) as { ok: boolean };
+await plugin.hooks['content:afterPublish']!({ collection: 'posts', content: items.get('posts:101')! }, ctx);
+
+const docRes = (await plugin.routes.document!.handler(
+  {
+    input: { url: 'https://brew.example/posts/pour-over-basics' },
+    request: {
+      method: 'GET',
+      url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/document',
+      headers: { 'x-bridge-token': token },
+    },
+  },
+  ctx,
+)) as PluginResponse;
+assert.equal(docRes.__emdashPluginResponse, true);
+assert.equal(docRes.status, 200);
+const doc = JSON.parse(docRes.body?.kind === 'text' ? docRes.body.value : '{}') as {
+  revision: string;
+  links: Array<{ link_id: string }>;
+};
+
+const stageRes = (await plugin.routes['drafts/link']!.handler(
+  {
+    input: {
+      url: 'https://brew.example/posts/pour-over-basics',
+      operation: 'update',
+      expected_revision: doc.revision,
+      before_excerpt: 'Also see our paper filters guide for rinse tips.',
+      link_id: doc.links[0]!.link_id,
+      target_url: '/buy/paper-filters',
+      new_anchor_text: 'bleached paper filters',
+      patch_id: '888',
+    },
+    request: {
+      method: 'POST',
+      url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/drafts/link',
+      headers: { 'x-bridge-token': token },
+    },
+  },
+  ctx,
+)) as PluginResponse;
+assert.equal(stageRes.status, 201);
+const staged = JSON.parse(stageRes.body?.kind === 'text' ? stageRes.body.value : '{}') as { proposal_id: string };
+
+const applied = (await plugin.routes['proposals/apply']!.handler(
+  {
+    input: { proposal_id: staged.proposal_id },
+    request: {
+      method: 'POST',
+      url: 'https://brew.example/_emdash/api/plugins/anchorgenius-bridge/proposals/apply',
+      headers: {},
+    },
+    user: { id: 'editor', role: 40 },
+  },
+  ctx,
+)) as { ok: boolean };
 assert.equal(applied.ok, true);
 
-await plugin.hooks['content:afterPublish']!(ctx, { collection: 'posts', id: '101' });
+await plugin.hooks['content:afterPublish']!({ collection: 'posts', content: items.get('posts:101')! }, ctx);
 assert.equal(webhooks.length, 1);
 const wh = webhooks[0]!;
 assert.equal(wh.url, 'https://anchorgenius.com/api/v1/webhooks/emdash/15');

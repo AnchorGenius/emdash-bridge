@@ -1,7 +1,7 @@
 {
   "name": "@anchorgenius/emdash-bridge",
-  "version": "1.0.0",
-  "description": "Sandboxed Cloudflare EmDash plugin implementing AnchorGenius Bridge Protocol v2.0 with Portable Text and Markdown matching, O(1) URL indexing, proposal-only public routes, editor-applied admin workflow, and signed v2 publish webhooks.",
+  "version": "1.1.1",
+  "description": "Sandboxed Cloudflare EmDash plugin implementing AnchorGenius Bridge Protocol v2.0 with Portable Text and Markdown matching, O(1) URL indexing, proposal-only public routes, Block Kit admin review UI, and signed v2 publish webhooks.",
   "license": "MIT",
   "author": "SPARQ VENTURES UG (haftungsbeschränkt) (AnchorGenius)",
   "homepage": "https://anchorgenius.com/docs/integrations",
@@ -38,9 +38,19 @@
   "files": [
     "dist",
     "emdash-plugin.jsonc",
+    "icon.png",
+    "assets",
     "README.md",
     "LICENSE"
   ],
+  "peerDependencies": {
+    "emdash": ">=1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "emdash": {
+      "optional": true
+    }
+  },
   "scripts": {
     "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.build.json",
     "prepack": "npm run build",

@@ -1,4 +1,4 @@
-import type { PluginContext, PluginRouteRequestInput } from './types.ts';
+import type { PluginContext, SandboxedRequest } from './types.ts';
 
 export const KV_TOKEN_SALT = 'auth:token_salt';
 export const KV_TOKEN_HASH = 'auth:token_hash';
@@ -84,11 +84,11 @@ export async function rotateBridgeToken(ctx: PluginContext): Promise<{ token: st
 }
 
 /**
- * Verifies `X-Bridge-Token` in constant time over HTTPS with ZERO KV writes on failed auth attempts (Fable A16).
+ * Verifies `X-Bridge-Token` in constant time over HTTPS with ZERO KV writes on failed auth attempts.
  */
 export async function authorizeBridgeRequest(
   ctx: PluginContext,
-  req: PluginRouteRequestInput,
+  req: SandboxedRequest,
   allowInsecureLocal = false,
 ): Promise<{ ok: true } | { ok: false; status: number; code: string; message: string }> {
   let protocol = '';

@@ -1,8 +1,9 @@
 {
+  "$schema": "https://emdashcms.com/schemas/emdash-plugin.schema.json",
   "slug": "anchorgenius-bridge",
   "name": "AnchorGenius Bridge",
-  // Before publishing to the EmDash plugin registry (`emdash-plugin publish`),
-  // pin "publisher" to your Atmosphere account DID (e.g. "did:plc:...").
+  // Pinned to the publisher's durable Atmosphere DID (`did:plc:...`) before `emdash-plugin publish`.
+  "publisher": "did:plc:7q2wzsxb6x5agnqxe56shygd",
   "license": "MIT",
   "author": {
     "name": "AnchorGenius / SPRQVNTRS",
@@ -15,6 +16,24 @@
   "keywords": ["seo", "internal-links", "portable-text", "webhooks", "anchorgenius"],
   "repo": "https://github.com/AnchorGenius/emdash-bridge",
 
+  "sections": {
+    "description": "AnchorGenius Bridge connects your Cloudflare EmDash site to AnchorGenius for safe, editor-approved internal linking and SEO updates.\n\n- **Proposal-only public API**: Public bridge routes authenticate with `X-Bridge-Token` over HTTPS and never mutate live entries or human drafts.\n- **Block Kit Admin Review**: Editors review pending proposals in **SEO Proposals**, inspect before/after excerpts, and apply approved edits to a draft revision with optimistic version checking.\n- **Native Portable Text and Markdown patching**: Preserves formatting marks, clones shared link `markDef` entries safely, and verifies unique context before proposing any change.\n- **O(1) URL Index and Signed Webhooks**: Tracks published entry URLs via lifecycle hooks and bounded cron backfill, then sends HMAC-SHA256 v2 webhooks to `anchorgenius.com` when approved edits go live.",
+    "installation": "1. Install **AnchorGenius Bridge** from the EmDash Plugin Registry and grant its declared capabilities.\n2. Open **AnchorGenius Bridge** in EmDash Admin and click **Generate / Rotate Bridge Token** to create a 256-bit `agb_...` token.\n3. In AnchorGenius, add an EmDash integration with your site URL and the generated bridge token.\n4. Copy your AnchorGenius Integration ID and webhook secret into the plugin's EmDash Settings page (the webhook secret is stored encrypted by EmDash).\n5. Click **Refresh URL Index** once to seed existing published entries, or let the 15-minute cron backfill populate the index automatically.",
+    "faq": "**Does this plugin ever edit published pages automatically?**\nNo. Public bridge routes only read published content and queue proposals in plugin storage. An editor with `content:edit_any` permission must approve each proposal in EmDash Admin, and collections without `revisions` enabled or with an active human draft are refused.\n\n**Why are SEO title and description proposals marked manual?**\nMeta proposals stage copy-ready title and description suggestions in EmDash Admin so editors can review and paste them into the native EmDash SEO panel before publishing.\n\n**Why does the plugin request `network:request`?**\nOutbound network access is pinned strictly to `anchorgenius.com` to deliver signed v2 publish webhooks after an approved proposal is published.",
+    "changelog": "### 1.1.1\n- Harden admin permission checks (`user.permissions` evaluated before numeric `user.role`, removing `content:edit_any` from admin-only actions).\n- Fail closed if encrypted settings storage is unavailable when saving `webhook_secret`, stop KV fallback resurrection when settings are cleared, and reject malformed `collection_routes` JSON with HTTP 422.\n- Use snapshot-based post-publish verification handling `%28`/`%29` Markdown hrefs, duplicate links, and `link_id`-only removals; use deterministic proposal IDs and active-only idempotency reuse; guard `dismiss` to pending proposals only.\n- Enforce `expected_revision` and length/control-char bounds on `drafts/meta` and Portable Text `new_anchor_text`, and replace the listing banner with an EmDash-specific 1544x500 asset.\n\n### 1.1.0\n- Align sandboxed plugin entry, route declarations (`pluginRoute` / `pluginResponse`), hooks, and storage calls with EmDash 1.x runtime.\n- Add native Block Kit admin pages (`/proposals`, `/settings`), dashboard status widget, encrypted `settingsSchema` support, and automatic cron backfill registration.\n\n### 1.0.0\n- Initial AnchorGenius Bridge Protocol v2.0 release with Portable Text and Markdown patchers, O(1) URL index, and signed v2 webhooks.",
+    "security": "All public endpoints require HTTPS and verify `X-Bridge-Token` in constant time using Web Crypto HMAC-SHA256 against a salted hash in plugin KV, performing zero KV writes on failed authentication.\n\nOutbound HTTP is restricted by EmDash manifest policy to `anchorgenius.com` only, refuses all 3xx redirects, and signs payloads with HMAC-SHA256 (`X-Webhook-Version: 2`). Report vulnerabilities at https://github.com/AnchorGenius/emdash-bridge/security/advisories."
+  },
+
+  "release": {
+    "requires": {
+      "env:emdash": ">=1.0.0"
+    },
+    "artifacts": {
+      "icon": { "file": "icon.png" },
+      "banner": { "file": "assets/banner.png" }
+    }
+  },
+
   // Minimal pinned capabilities: content/revisions/schema read+write and outbound webhook ONLY to anchorgenius.com.
   "capabilities": [
     "content:read",
@@ -26,84 +45,19 @@
   "allowedHosts": ["anchorgenius.com"],
 
   "storage": {
-    "proposals": { "indexes": ["patchId", "status", "contentKey"] },
-    "url_index": { "indexes": ["urlPath", "contentKey", "collection"] }
-  },
-
-  "hooks": [
-    "content:afterPublish",
-    "content:afterUnpublish",
-    "content:afterDelete",
-    "cron"
-  ],
-
-  // Public bridge routes use X-Bridge-Token (Authorization/Cookie are blocked by EmDash FORBIDDEN_REQUEST_HEADERS).
-  // Public routes NEVER mutate live content or editor drafts; they only read published entries and queue proposals.
-  "routes": [
-    {
-      "name": "health",
-      "methods": ["GET"],
-      "public": true,
-      "response": "raw",
-      "request": { "body": "none", "headers": ["x-bridge-token"] }
+    "proposals": {
+      "indexes": [
+        "patchId",
+        "status",
+        "contentKey",
+        ["patchId", "contentKey"],
+        ["contentKey", "status"]
+      ]
     },
-    {
-      "name": "resolve",
-      "methods": ["GET"],
-      "public": true,
-      "response": "raw",
-      "request": { "body": "none", "headers": ["x-bridge-token"] }
-    },
-    {
-      "name": "document",
-      "methods": ["GET"],
-      "public": true,
-      "response": "raw",
-      "request": { "body": "none", "headers": ["x-bridge-token"] }
-    },
-    {
-      "name": "drafts/link",
-      "methods": ["POST"],
-      "public": true,
-      "response": "raw",
-      "request": { "body": "json", "maxBytes": 262144, "headers": ["x-bridge-token"] }
-    },
-    {
-      "name": "drafts/meta",
-      "methods": ["POST"],
-      "public": true,
-      "response": "raw",
-      "request": { "body": "json", "maxBytes": 65536, "headers": ["x-bridge-token"] }
-    },
-    {
-      "name": "proposals/apply",
-      "methods": ["POST"],
-      "public": false,
-      "permission": "content:edit_any",
-      "request": { "body": "json", "maxBytes": 16384 }
-    },
-    {
-      "name": "proposals/dismiss",
-      "methods": ["POST"],
-      "public": false,
-      "permission": "content:edit_any",
-      "request": { "body": "json", "maxBytes": 16384 }
-    },
-    {
-      "name": "settings/save",
-      "methods": ["POST"],
-      "public": false,
-      "permission": "content:edit_any",
-      "request": { "body": "json", "maxBytes": 32768 }
-    },
-    {
-      "name": "settings/rotate-token",
-      "methods": ["POST"],
-      "public": false,
-      "permission": "content:edit_any",
-      "request": { "body": "none" }
+    "url_index": {
+      "indexes": ["urlPath", "contentKey", "collection"]
     }
-  ],
+  },
 
   "admin": {
     "pages": [
@@ -112,6 +66,24 @@
     ],
     "widgets": [
       { "id": "status", "title": "SEO Proposals", "size": "third" }
-    ]
+    ],
+    "settingsSchema": {
+      "integration_id": {
+        "type": "string",
+        "label": "AnchorGenius Integration ID",
+        "description": "Numeric integration ID from AnchorGenius site settings for signed publish webhooks."
+      },
+      "webhook_secret": {
+        "type": "secret",
+        "label": "Webhook Secret",
+        "description": "16 to 256 printable ASCII characters shared with AnchorGenius for HMAC-SHA256 v2 webhook signing."
+      },
+      "collection_routes": {
+        "type": "string",
+        "label": "Collection Route Patterns (JSON)",
+        "description": "Optional fallback JSON map of collection slug to URL pattern, for example {\"posts\":\"/blog/{slug}\"}.",
+        "multiline": true
+      }
+    }
   }
 }

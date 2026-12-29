@@ -1,4 +1,4 @@
-import { isValidTargetUrl, normalizeVisibleText } from './portable-text.ts';
+import { isValidTargetUrl, normalizeComparableHref, normalizeVisibleText } from './portable-text.ts';
 import type { ExtractedBlock, ExtractedLink, PatchEngineOutcome } from './types.ts';
 
 const MAX_MARKDOWN_BYTES = 512 * 1024;
@@ -620,7 +620,7 @@ export function patchMarkdownUpdateOrRemove(
   const candidates = links.filter((l) => {
     if (!(l.start < hit.end && l.end > hit.start)) return false;
     if (wantId !== null && l.linkId !== wantId) return false;
-    if (wantHref !== null && l.href !== wantHref && (l.href ?? '').replace(/\/+$/, '') !== wantHref.replace(/\/+$/, '')) return false;
+    if (wantHref !== null && normalizeComparableHref(l.href ?? '') !== normalizeComparableHref(wantHref)) return false;
     if (wantAnchor !== null && normalizeVisibleText(l.anchor ?? '') !== wantAnchor) return false;
     return true;
   });

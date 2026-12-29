@@ -45,7 +45,18 @@ export function normalizeVisibleText(input: string): string {
     .trim();
 }
 
+export function normalizeComparableHref(href: string): string {
+  const trimmed = href.trim().replace(/%28/gi, '(').replace(/%29/gi, ')');
+  if (trimmed === '/') {
+    return '/';
+  }
+  return trimmed.replace(/\/+$/, '');
+}
+
 export function isValidTargetUrl(url: string): boolean {
+  if (url.length === 0 || url.length > 2048) {
+    return false;
+  }
   if (/[\x00-\x1F\x7F\s\\]/.test(url) || url.startsWith('/\\')) {
     return false;
   }
@@ -657,6 +668,15 @@ export function patchPortableTextUpdate(
     return { ok: false, code: 'invalid_target_url', message: 'Target URL must be http, https, or a root-relative path.' };
   }
 
+  if (newAnchor !== null) {
+    if (/[\x00-\x1F\x7F\u0085\u2028\u2029]/.test(newAnchor)) {
+      return { ok: false, code: 'invalid_input', message: 'new_anchor_text must be a single line without control characters.' };
+    }
+    if (newAnchor.length > 300) {
+      return { ok: false, code: 'invalid_input', message: 'new_anchor_text must be 300 characters or fewer.' };
+    }
+  }
+
   const matched = findUniqueTargetLink(blocks, params);
   if (!matched.ok) {
     return matched;
@@ -892,9 +912,7 @@ function findUniqueTargetLink(
 }
 
 function hrefsMatch(actual: string, expected: string): boolean {
-  const a = actual.trim();
-  const e = expected.trim();
-  return a === e || a.replace(/\/+$/, '') === e.replace(/\/+$/, '');
+  return normalizeComparableHref(actual) === normalizeComparableHref(expected);
 }
 
 function countOccurrences(haystack: string, needle: string): number {
